@@ -240,6 +240,7 @@ public class LoanExcelImportService {
         String loanId = get(raw, "loanid"), schemeId = get(raw, "schemeid", "schemeidentifier");
         // Order ID is shared by multiple loans. Loan ID is the stable row-level identifier.
         staged.setSchemeId(firstNonBlank(schemeId, loanId)); staged.setLoanId(firstNonBlank(loanId, schemeId));
+        staged.setBorrowerPublicId(get(raw, "borrowerpublicid", "borrowerid", "customerid"));
         staged.setBorrowerName(get(raw, "borrowername", "name"));
         staged.setTenure(decimal(get(raw, "tenure", "tenuremonths", "tenureinmonths")));
         staged.setInvestedAmount(decimal(get(raw, "disbursedamount", "investedamount", "investmentamount")));
