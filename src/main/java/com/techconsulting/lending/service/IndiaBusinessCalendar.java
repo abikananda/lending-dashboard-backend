@@ -38,6 +38,6 @@ public class IndiaBusinessCalendar {
 
     public LocalDate reportingDate(Instant instant) {
         LocalDate localDate = instant.atZone(ZONE).toLocalDate();
-        return isBusinessDay(localDate) ? localDate : previousBusinessDay(localDate.plusDays(1));
+        return isBusinessDay(localDate) ? localDate : previousBusinessDay(localDate);
     }
 }
