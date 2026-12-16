@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -32,6 +33,8 @@ public class BorrowerNameResolver {
         try {
             RestClient.RequestHeadersSpec<?> request = restClientBuilder.build().get()
                     .uri(lookupUrl.replace("{loanId}", loanId));
+            String correlationId = MDC.get("correlationId");
+            if (correlationId != null && !correlationId.isBlank()) request.header("X-Correlation-Id", correlationId);
             if (apiKey != null && !apiKey.isBlank()) {
                 String headerName = authHeader == null || authHeader.isBlank() ? "X-API-Key" : authHeader.trim();
                 request.header(headerName, apiKey.trim());
