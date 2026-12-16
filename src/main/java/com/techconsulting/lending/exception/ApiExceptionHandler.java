@@ -12,12 +12,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.NoSuchElementException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiErrorResponse> badRequest(IllegalArgumentException ex, HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST, "BAD_REQUEST", safeMessage(ex), request);
+    }
+
+    @ExceptionHandler(NoSuchElementException.class)
+    ResponseEntity<ApiErrorResponse> notFound(NoSuchElementException ex, HttpServletRequest request) {
+        return response(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", safeMessage(ex), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
