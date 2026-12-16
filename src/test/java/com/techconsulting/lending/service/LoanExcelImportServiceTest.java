@@ -146,7 +146,8 @@ class LoanExcelImportServiceTest {
         when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
         when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(loans.findByUserIdAndSchemeIdIgnoreCase(7L, "SCHEME-OLD-001")).thenReturn(Optional.empty());
-        when(borrowerNames.resolve("LOAN-OLD-001")).thenReturn(Optional.empty());
+        when(borrowerNames.resolve("LOAN-OLD-001")).thenReturn(Optional.of(
+                new BorrowerNameResolver.BorrowerIdentity("BRW-RESOLVED", "Resolved Name")));
         when(calculations.calculate(any(), any(), any(), any())).thenReturn(new ManualLending());
 
         LoanExcelImportService service = new LoanExcelImportService(
