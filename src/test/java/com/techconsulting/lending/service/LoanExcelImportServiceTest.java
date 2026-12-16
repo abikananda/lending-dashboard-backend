@@ -158,7 +158,7 @@ class LoanExcelImportServiceTest {
         ArgumentCaptor<LoanReportStaging> captor = ArgumentCaptor.forClass(LoanReportStaging.class);
         verify(calculations).calculate(eq(7L), isNull(), captor.capture(), any());
         LoanReportStaging row = captor.getValue();
-        assertThat(row.getRowNumber()).isEqualTo(9);
+        assertThat(row.getRowNumber()).isEqualTo(21);
         assertThat(row.getSchemeId()).isEqualTo("SCHEME-OLD-001");
         assertThat(row.getLoanId()).isEqualTo("LOAN-OLD-001");
         assertThat(row.getBorrowerPublicId()).isEqualTo("BRW-OLD-001");
@@ -263,14 +263,14 @@ class LoanExcelImportServiceTest {
                     "Borrower Name", "Outstanding Principal", "NPA Reason", "Probable NPA",
                     "Probable NPA Amount", "Last EMI Paid On", "Expected Maturity Date"
             };
-            var header = sheet.createRow(7);
+            var header = sheet.createRow(19);
             for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
             Object[] values = {
                     "SCHEME-OLD-001", "LOAN-OLD-001", "Personal Loan", "10/08/2026", 4,
                     500, 135.55, 125, 10.55, 0, "ACTIVE", 0, "BRW-OLD-001",
                     "Sample Borrower", 375, "", false, 0, "01/11/2026", "10/12/2026"
             };
-            var data = sheet.createRow(8);
+            var data = sheet.createRow(20);
             for (int i = 0; i < values.length; i++) {
                 if (values[i] instanceof Number number) data.createCell(i).setCellValue(number.doubleValue());
                 else if (values[i] instanceof Boolean bool) data.createCell(i).setCellValue(bool);
