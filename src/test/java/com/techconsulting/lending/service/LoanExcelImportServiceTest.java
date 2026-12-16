@@ -132,6 +132,110 @@ class LoanExcelImportServiceTest {
         verifyNoInteractions(batches);
     }
 
+    @Test
+    void importsActualInvestmentReportLayoutAndPreservesGrossTotalReceived() throws Exception {
+        ImportBatchRepository batches = mock(ImportBatchRepository.class);
+        LoanReportStagingRepository staging = mock(LoanReportStagingRepository.class);
+        ManualLendingRepository loans = mock(ManualLendingRepository.class);
+        LoanCalculationService calculations = mock(LoanCalculationService.class);
+        BorrowerNameResolver borrowerNames = mock(BorrowerNameResolver.class);
+        UserRepository users = mock(UserRepository.class);
+        User user = new User();
+        user.setLenderId("IAKI7TL1UT6K");
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
+        when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(loans.findByUserIdAndSchemeIdIgnoreCase(7L, "LOAN-INV-001")).thenReturn(Optional.empty());
+        when(borrowerNames.resolve("LOAN-INV-001")).thenReturn(Optional.of(
+                new BorrowerNameResolver.BorrowerIdentity("BRW-INV-001", "Sample Borrower")));
+        when(calculations.calculate(any(), any(), any(), any())).thenReturn(new ManualLending());
+
+        LoanExcelImportService service = new LoanExcelImportService(
+                batches, staging, loans, calculations, borrowerNames, users, new ObjectMapper());
+        ImportBatch result = service.upload(7L, new MockMultipartFile(
+                "file", "Investment_Report_IAKI7TL1UT6K.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                investmentReportBytes("IAKI7TL1UT6K")));
+
+        ArgumentCaptor<LoanReportStaging> captor = ArgumentCaptor.forClass(LoanReportStaging.class);
+        verify(calculations).calculate(eq(7L), isNull(), captor.capture(), any());
+        LoanReportStaging row = captor.getValue();
+        assertThat(row.getRowNumber()).isEqualTo(25);
+        assertThat(row.getSchemeId()).isEqualTo("LOAN-INV-001");
+        assertThat(row.getLoanId()).isEqualTo("LOAN-INV-001");
+        assertThat(row.getBorrowerPublicId()).isEqualTo("BRW-INV-001");
+        assertThat(row.getBorrowerName()).isEqualTo("Sample Borrower");
+        assertThat(row.getInvestedAmount()).isEqualByComparingTo("500");
+        assertThat(row.getAmountReceived()).isEqualByComparingTo("135.55");
+        assertThat(row.getReportedPrincipalReceived()).isEqualByComparingTo("125");
+        assertThat(row.getReportedInterestReceived()).isEqualByComparingTo("10.55");
+        assertThat(row.getReportedNpaAmount()).isEqualByComparingTo("0");
+        assertThat(row.getTenure()).isEqualByComparingTo("4");
+        assertThat(row.getInvestmentDate()).isEqualTo(LocalDate.of(2026, 12, 17));
+        assertThat(row.getDpd()).isZero();
+        assertThat(row.getLoanType()).isEqualTo("Monthly");
+        assertThat(row.getRawRowJson()).contains("totalreceived", "netreceivedsenttobank");
+        assertThat(result.getStatus()).isEqualTo(ImportBatch.Status.COMPLETED);
+        assertThat(result.getInsertedRows()).isOne();
+    }
+
+    @Test
+    void rejectsInvestmentReportWhenWorkbookLenderIdDoesNotMatchFilenameOwner() throws Exception {
+        ImportBatchRepository batches = mock(ImportBatchRepository.class);
+        UserRepository users = mock(UserRepository.class);
+        User user = new User();
+        user.setLenderId("IAKI7TL1UT6K");
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+
+        LoanExcelImportService service = new LoanExcelImportService(
+                batches, mock(LoanReportStagingRepository.class), mock(ManualLendingRepository.class),
+                mock(LoanCalculationService.class), mock(BorrowerNameResolver.class), users,
+                new ObjectMapper());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.upload(7L, new MockMultipartFile(
+                        "file", "Investment_Report_IAKI7TL1UT6K.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        investmentReportBytes("OTHER-LENDER"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Workbook User ID does not match");
+    }
+
+    private byte[] investmentReportBytes(String lenderId) throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Loan Level Summary");
+            sheet.createRow(0).createCell(0).setCellValue("Investment report");
+            sheet.createRow(2).createCell(0).setCellValue("Lender details");
+            var owner = sheet.createRow(4);
+            owner.createCell(0).setCellValue("User ID");
+            owner.createCell(1).setCellValue(lenderId);
+            sheet.createRow(8).createCell(0).setCellValue("Period summary");
+            String[] headers = {
+                    "Lending Type", "Product", "Order ID", "Loan ID", "Repayment Type",
+                    "Disbursement Date", "Repayment Start Date", "Invested Amount (₹)",
+                    "Interest Rate (%p.a.)", "Tenure (in months)", "LDC Score", "Loan Status",
+                    "DPD", "Total Received (₹)", "Principal Received (₹)", "Interest Received (₹)",
+                    "NPA Recovery (₹)", "Platform Fee (₹)", "Recovery Fees (₹)", "Recovery Expenses (₹)",
+                    "Net Received  (sent to bank) (₹)", "Absolute Return (%)", "Annualised Net Return (%)",
+                    "Principal Outstanding (₹)", "NPA (₹)", "Closure / NPA Date"
+            };
+            var header = sheet.createRow(23);
+            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+            Object[] values = {
+                    "Manual", "Personal Loan", "12345678901234", "LOAN-INV-001", "Monthly",
+                    "17/12/2026", "01/01/2027", 500, 36.48, 4, 800, "ACTIVE", "0",
+                    135.55, 125, 10.55, 0, 3.76, 0, 0, 131.79, "—", "—", 375, 0, "—"
+            };
+            var data = sheet.createRow(24);
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] instanceof Number number) data.createCell(i).setCellValue(number.doubleValue());
+                else data.createCell(i).setCellValue(values[i].toString());
+            }
+            workbook.write(output);
+            return output.toByteArray();
+        }
+    }
+
     private byte[] reportBytes() throws Exception {
         return reportBytes("ACTIVE", 500, 4);
     }
