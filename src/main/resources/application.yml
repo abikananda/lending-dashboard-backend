@@ -47,3 +47,17 @@ email-reconciliation:
   bank-senders: ${BANK_EMAIL_SENDERS:noreply@jana.bank.in,noreply@slice.bank.in}
   credential-encryption-key: ${EMAIL_CREDENTIAL_ENCRYPTION_KEY:}
 springdoc.swagger-ui.path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    db:
+      enabled: true
