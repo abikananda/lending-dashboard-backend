@@ -28,7 +28,15 @@ public class LoanExcelImportService {
     private static final int HEADER_SCAN_LIMIT = 100;
     private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
             DateTimeFormatter.ofPattern("dd/MM/yyyy"), DateTimeFormatter.ISO_LOCAL_DATE,
-            DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            DateTimeFormatter.ofPattern("dd-MM-yyyy"),
+            DateTimeFormatter.ofPattern("d-MMM-yy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("d-MMM-yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("M/d/yy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("MM/dd/yy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("M/d/yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.ENGLISH));
 
     private final ImportBatchRepository batches;
     private final LoanReportStagingRepository staging;
@@ -99,16 +107,46 @@ public class LoanExcelImportService {
                         "No LenDenClub lender ID is configured for the logged-in user"));
         String safeFilename = filename.replace('\\', '/');
         safeFilename = safeFilename.substring(safeFilename.lastIndexOf('/') + 1);
-        String expectedPrefix = "MANUAL_LENDING_REPORT_" + lenderId.trim() + "_";
-        if (!safeFilename.regionMatches(true, 0, expectedPrefix, 0, expectedPrefix.length())) {
+        String manualPrefix = "MANUAL_LENDING_REPORT_" + lenderId.trim() + "_";
+        String investmentPrefix = "Investment_Report_" + lenderId.trim();
+        boolean manualMatch = safeFilename.regionMatches(true, 0, manualPrefix, 0, manualPrefix.length());
+        boolean investmentMatch = safeFilename.regionMatches(true, 0, investmentPrefix, 0, investmentPrefix.length())
+                && (safeFilename.length() == investmentPrefix.length()
+                || "._- (".indexOf(safeFilename.charAt(investmentPrefix.length())) >= 0);
+        if (!manualMatch && !investmentMatch) {
             throw new IllegalArgumentException(
-                    "This report does not belong to the logged-in lender. Expected filename starting with "
-                            + expectedPrefix);
+                    "This report does not belong to the logged-in lender. Expected a file starting with "
+                            + manualPrefix + " or " + investmentPrefix);
         }
+    }
+
+    private void validateWorkbookOwner(Long userId, Workbook workbook) {
+        String expectedLenderId = users.findById(userId)
+                .map(user -> user.getLenderId())
+                .filter(value -> value != null && !value.isBlank())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No LenDenClub lender ID is configured for the logged-in user"));
+
+        for (Sheet sheet : workbook) {
+            int last = Math.min(sheet.getLastRowNum(), HEADER_SCAN_LIMIT);
+            for (int i = sheet.getFirstRowNum(); i <= last; i++) {
+                Row row = sheet.getRow(i);
+                if (row == null || !"userid".equals(normalize(text(row.getCell(0))))) continue;
+                String reportLenderId = text(row.getCell(1));
+                if (!expectedLenderId.trim().equalsIgnoreCase(reportLenderId.trim())) {
+                    throw new IllegalArgumentException(
+                            "Workbook User ID does not match the logged-in lender");
+                }
+                return;
+            }
+        }
+        // Older exports may not include workbook metadata; their lender ID is still
+        // enforced through the filename prefix above.
     }
 
     private void parseAndProcess(Long userId, ImportBatch batch, byte[] bytes) throws Exception {
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            validateWorkbookOwner(userId, workbook);
             Table table = findLoanTable(workbook);
             Sheet sheet = table.sheet();
             for (int i = table.headerRowIndex() + 1; i <= sheet.getLastRowNum(); i++) {
@@ -129,6 +167,10 @@ public class LoanExcelImportService {
                         continue;
                     }
                     map(raw, staged);
+                    staged.setSource(batch.getOriginalFileName() != null
+                            && batch.getOriginalFileName().regionMatches(true, 0, "Investment_Report_", 0,
+                                    "Investment_Report_".length())
+                            ? "LENDENCLUB_INVESTMENT_REPORT" : "LENDENCLUB_MANUAL_LENDING_REPORT");
                     List<String> errors = validate(staged);
                     staged.setValidationStatus(errors.isEmpty() ? "VALID" : "INVALID");
                     staged.setValidationErrors(String.join("; ", errors));
@@ -156,8 +198,12 @@ public class LoanExcelImportService {
     private void processValidRow(Long userId, ImportBatch batch, LoanReportStaging staged) {
         try {
             borrowerNames.resolve(staged.getLoanId()).ifPresent(identity -> {
-                staged.setBorrowerPublicId(identity.borrowerId());
-                if (staged.getBorrowerName() == null) staged.setBorrowerName(identity.name());
+                if (staged.getBorrowerPublicId() == null || staged.getBorrowerPublicId().isBlank()) {
+                    staged.setBorrowerPublicId(identity.borrowerId());
+                }
+                if (staged.getBorrowerName() == null || staged.getBorrowerName().isBlank()) {
+                    staged.setBorrowerName(identity.name());
+                }
             });
             var existing = loans.findByUserIdAndSchemeIdIgnoreCase(userId, staged.getSchemeId());
             loans.save(calculations.calculate(userId, batch.getId(), staged,
@@ -179,8 +225,8 @@ public class LoanExcelImportService {
                 Map<String, Integer> headers = headers(row);
                 if (hasAny(headers, "loanid", "schemeid", "schemeidentifier")
                         && hasAny(headers, "disbursedamount", "investedamount", "investmentamount")
-                        && hasAny(headers, "tenure", "tenuremonths")
-                        && hasAny(headers, "totalamountreceived", "amountreceived")
+                        && hasAny(headers, "tenure", "tenuremonths", "tenureinmonths")
+                        && hasAny(headers, "totalamountreceived", "totalreceived", "amountreceived")
                         && hasAny(headers, "disbursementdate", "investmentdate")
                         && hasAny(headers, "loanstatus", "status")) return new Table(sheet, i, headers);
             }
@@ -198,10 +244,13 @@ public class LoanExcelImportService {
         String loanId = get(raw, "loanid"), schemeId = get(raw, "schemeid", "schemeidentifier");
         // Order ID is shared by multiple loans. Loan ID is the stable row-level identifier.
         staged.setSchemeId(firstNonBlank(schemeId, loanId)); staged.setLoanId(firstNonBlank(loanId, schemeId));
+        staged.setBorrowerPublicId(get(raw, "borrowerpublicid", "borrowerid", "customerid"));
         staged.setBorrowerName(get(raw, "borrowername", "name"));
-        staged.setTenure(decimal(get(raw, "tenure", "tenuremonths")));
+        staged.setTenure(decimal(get(raw, "tenure", "tenuremonths", "tenureinmonths")));
         staged.setInvestedAmount(decimal(get(raw, "disbursedamount", "investedamount", "investmentamount")));
-        staged.setAmountReceived(decimal(get(raw, "totalamountreceived", "amountreceived")));
+        // Investment_Report exports both gross Total Received and net bank remittance.
+        // Keep gross Total Received as the loan repayment amount; never substitute Net Received.
+        staged.setAmountReceived(decimal(get(raw, "totalamountreceived", "totalreceived", "amountreceived")));
         staged.setReportedPrincipalReceived(optionalDecimal(get(raw, "principalreceived")));
         staged.setReportedInterestReceived(optionalDecimal(get(raw, "interestreceived")));
         staged.setReportedNpaAmount(optionalDecimal(get(raw, "npa")));
@@ -209,7 +258,7 @@ public class LoanExcelImportService {
         staged.setLoanStatus(get(raw, "loanstatus", "status"));
         staged.setDpd(integer(get(raw, "dpddayspastdue", "dpd")));
         staged.setLoanType(get(raw, "repaymenttype", "loantype")); staged.setTenureType("MONTHS");
-        staged.setSource("LENDENCLUB_MANUAL_LENDING_REPORT");
+
     }
 
     private Map<String, Integer> headers(Row row) {
@@ -237,7 +286,8 @@ public class LoanExcelImportService {
     }
     private String text(Cell cell) { return cell == null ? "" : new DataFormatter(Locale.ENGLISH).formatCellValue(cell).trim(); }
     private BigDecimal decimal(String value) {
-        if (value == null || value.isBlank() || "-".equals(value)) return BigDecimal.ZERO;
+        if (value == null || value.isBlank() || "-".equals(value)
+                || "—".equals(value) || "–".equals(value)) return BigDecimal.ZERO;
         return new BigDecimal(value.replaceAll("[₹,%\\s]", "").replace(",", ""));
     }
     private Integer integer(String value) { return decimal(value).intValue(); }
