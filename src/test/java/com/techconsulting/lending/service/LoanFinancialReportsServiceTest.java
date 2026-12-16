@@ -95,6 +95,7 @@ class LoanFinancialReportsServiceTest {
         value.setAmountReceived(new BigDecimal(received));
         value.setProcessingStatus(processing);
         value.setValidationStatus("VALID");
+        value.setLoanStatus("ACTIVE");
         return value;
     }
 

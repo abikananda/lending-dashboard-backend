@@ -187,6 +187,8 @@ class LoanExcelImportServiceTest {
         User user = new User();
         user.setLenderId("TESTLENDER");
         when(users.findById(7L)).thenReturn(Optional.of(user));
+        when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
+        when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         LoanExcelImportService service = new LoanExcelImportService(
                 batches, mock(LoanReportStagingRepository.class), mock(ManualLendingRepository.class),
