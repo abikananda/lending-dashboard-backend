@@ -133,6 +133,51 @@ class LoanExcelImportServiceTest {
     }
 
     @Test
+    void importsActualManualLendingReportLayoutWithBorrowerIdentityColumns() throws Exception {
+        ImportBatchRepository batches = mock(ImportBatchRepository.class);
+        LoanReportStagingRepository staging = mock(LoanReportStagingRepository.class);
+        ManualLendingRepository loans = mock(ManualLendingRepository.class);
+        LoanCalculationService calculations = mock(LoanCalculationService.class);
+        BorrowerNameResolver borrowerNames = mock(BorrowerNameResolver.class);
+        UserRepository users = mock(UserRepository.class);
+        User user = new User();
+        user.setLenderId("TESTLENDER");
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
+        when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(loans.findByUserIdAndSchemeIdIgnoreCase(7L, "SCHEME-OLD-001")).thenReturn(Optional.empty());
+        when(calculations.calculate(any(), any(), any(), any())).thenReturn(new ManualLending());
+
+        LoanExcelImportService service = new LoanExcelImportService(
+                batches, staging, loans, calculations, borrowerNames, users, new ObjectMapper());
+        ImportBatch result = service.upload(7L, new MockMultipartFile(
+                "file", "MANUAL_LENDING_REPORT_TESTLENDER_20261217.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                manualReportActualLayoutBytes()));
+
+        ArgumentCaptor<LoanReportStaging> captor = ArgumentCaptor.forClass(LoanReportStaging.class);
+        verify(calculations).calculate(eq(7L), isNull(), captor.capture(), any());
+        LoanReportStaging row = captor.getValue();
+        assertThat(row.getRowNumber()).isEqualTo(9);
+        assertThat(row.getSchemeId()).isEqualTo("SCHEME-OLD-001");
+        assertThat(row.getLoanId()).isEqualTo("LOAN-OLD-001");
+        assertThat(row.getBorrowerPublicId()).isEqualTo("BRW-OLD-001");
+        assertThat(row.getBorrowerName()).isEqualTo("Sample Borrower");
+        assertThat(row.getInvestedAmount()).isEqualByComparingTo("500");
+        assertThat(row.getAmountReceived()).isEqualByComparingTo("135.55");
+        assertThat(row.getReportedPrincipalReceived()).isEqualByComparingTo("125");
+        assertThat(row.getReportedInterestReceived()).isEqualByComparingTo("10.55");
+        assertThat(row.getReportedNpaAmount()).isEqualByComparingTo("0");
+        assertThat(row.getInvestmentDate()).isEqualTo(LocalDate.of(2026, 8, 10));
+        assertThat(row.getLastEmiPaidOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(row.getExpectedMaturityDate()).isEqualTo(LocalDate.of(2026, 12, 10));
+        assertThat(row.getDpd()).isZero();
+        assertThat(row.getSource()).isEqualTo("LENDENCLUB_MANUAL_LENDING_REPORT");
+        assertThat(result.getStatus()).isEqualTo(ImportBatch.Status.COMPLETED);
+        verifyNoInteractions(borrowerNames);
+    }
+
+    @Test
     void importsActualInvestmentReportLayoutAndPreservesGrossTotalReceived() throws Exception {
         ImportBatchRepository batches = mock(ImportBatchRepository.class);
         LoanReportStagingRepository staging = mock(LoanReportStagingRepository.class);
@@ -201,6 +246,39 @@ class LoanExcelImportServiceTest {
                         investmentReportBytes("OTHER-LENDER"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Workbook User ID does not match");
+    }
+
+    private byte[] manualReportActualLayoutBytes() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Manual Lending Report");
+            sheet.createRow(0).createCell(0).setCellValue("LenDenClub");
+            var owner = sheet.createRow(3);
+            owner.createCell(0).setCellValue("User ID");
+            owner.createCell(1).setCellValue("TESTLENDER");
+            String[] headers = {
+                    "Scheme ID", "Loan ID", "Loan Type", "Investment Date", "Tenure",
+                    "Disbursed Amount", "Total Amount Received", "Principal Received",
+                    "Interest Received", "NPA", "Loan Status", "DPD", "Borrower Public ID",
+                    "Borrower Name", "Outstanding Principal", "NPA Reason", "Probable NPA",
+                    "Probable NPA Amount", "Last EMI Paid On", "Expected Maturity Date"
+            };
+            var header = sheet.createRow(7);
+            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+            Object[] values = {
+                    "SCHEME-OLD-001", "LOAN-OLD-001", "Personal Loan", "10/08/2026", 4,
+                    500, 135.55, 125, 10.55, 0, "ACTIVE", 0, "BRW-OLD-001",
+                    "Sample Borrower", 375, "", false, 0, "01/11/2026", "10/12/2026"
+            };
+            var data = sheet.createRow(8);
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] instanceof Number number) data.createCell(i).setCellValue(number.doubleValue());
+                else if (values[i] instanceof Boolean bool) data.createCell(i).setCellValue(bool);
+                else data.createCell(i).setCellValue(values[i].toString());
+            }
+            workbook.write(output);
+            return output.toByteArray();
+        }
     }
 
     private byte[] investmentReportBytes(String lenderId) throws Exception {
