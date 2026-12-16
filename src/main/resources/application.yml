@@ -45,3 +45,8 @@ email-reconciliation:
   bank-senders: ${BANK_EMAIL_SENDERS:noreply@jana.bank.in,noreply@slice.bank.in}
   credential-encryption-key: ${EMAIL_CREDENTIAL_ENCRYPTION_KEY:}
 springdoc.swagger-ui.path: /swagger-ui.html
+
+# Configure official exchange/bank holidays as comma-separated ISO dates.
+app:
+  business-calendar:
+    holidays: ${INDIA_BUSINESS_HOLIDAYS:}
