@@ -146,6 +146,7 @@ class LoanExcelImportServiceTest {
         when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
         when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(loans.findByUserIdAndSchemeIdIgnoreCase(7L, "SCHEME-OLD-001")).thenReturn(Optional.empty());
+        when(borrowerNames.resolve("LOAN-OLD-001")).thenReturn(Optional.empty());
         when(calculations.calculate(any(), any(), any(), any())).thenReturn(new ManualLending());
 
         LoanExcelImportService service = new LoanExcelImportService(
@@ -174,7 +175,7 @@ class LoanExcelImportServiceTest {
         assertThat(row.getDpd()).isZero();
         assertThat(row.getSource()).isEqualTo("LENDENCLUB_MANUAL_LENDING_REPORT");
         assertThat(result.getStatus()).isEqualTo(ImportBatch.Status.COMPLETED);
-        verifyNoInteractions(borrowerNames);
+        verify(borrowerNames).resolve("LOAN-OLD-001");
     }
 
     @Test
