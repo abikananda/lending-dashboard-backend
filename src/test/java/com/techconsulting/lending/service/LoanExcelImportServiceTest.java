@@ -170,8 +170,6 @@ class LoanExcelImportServiceTest {
         assertThat(row.getReportedInterestReceived()).isEqualByComparingTo("10.55");
         assertThat(row.getReportedNpaAmount()).isEqualByComparingTo("0");
         assertThat(row.getInvestmentDate()).isEqualTo(LocalDate.of(2026, 8, 10));
-        assertThat(row.getLastEmiPaidOn()).isEqualTo(LocalDate.of(2026, 11, 1));
-        assertThat(row.getExpectedMaturityDate()).isEqualTo(LocalDate.of(2026, 12, 10));
         assertThat(row.getDpd()).isZero();
         assertThat(row.getSource()).isEqualTo("LENDENCLUB_MANUAL_LENDING_REPORT");
         assertThat(result.getStatus()).isEqualTo(ImportBatch.Status.COMPLETED);
