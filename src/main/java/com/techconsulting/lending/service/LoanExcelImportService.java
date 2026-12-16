@@ -198,8 +198,12 @@ public class LoanExcelImportService {
     private void processValidRow(Long userId, ImportBatch batch, LoanReportStaging staged) {
         try {
             borrowerNames.resolve(staged.getLoanId()).ifPresent(identity -> {
-                staged.setBorrowerPublicId(identity.borrowerId());
-                if (staged.getBorrowerName() == null) staged.setBorrowerName(identity.name());
+                if (staged.getBorrowerPublicId() == null || staged.getBorrowerPublicId().isBlank()) {
+                    staged.setBorrowerPublicId(identity.borrowerId());
+                }
+                if (staged.getBorrowerName() == null || staged.getBorrowerName().isBlank()) {
+                    staged.setBorrowerName(identity.name());
+                }
             });
             var existing = loans.findByUserIdAndSchemeIdIgnoreCase(userId, staged.getSchemeId());
             loans.save(calculations.calculate(userId, batch.getId(), staged,
