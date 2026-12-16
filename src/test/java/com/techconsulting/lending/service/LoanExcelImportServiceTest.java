@@ -141,7 +141,7 @@ class LoanExcelImportServiceTest {
         BorrowerNameResolver borrowerNames = mock(BorrowerNameResolver.class);
         UserRepository users = mock(UserRepository.class);
         User user = new User();
-        user.setLenderId("R485VPFINN");
+        user.setLenderId("TESTLENDER");
         when(users.findById(7L)).thenReturn(Optional.of(user));
         when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
         when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -153,9 +153,9 @@ class LoanExcelImportServiceTest {
         LoanExcelImportService service = new LoanExcelImportService(
                 batches, staging, loans, calculations, borrowerNames, users, new ObjectMapper());
         ImportBatch result = service.upload(7L, new MockMultipartFile(
-                "file", "Investment_Report_R485VPFINN (1).xlsx",
+                "file", "Investment_Report_TESTLENDER (1).xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                investmentReportBytes("R485VPFINN")));
+                investmentReportBytes("TESTLENDER")));
 
         ArgumentCaptor<LoanReportStaging> captor = ArgumentCaptor.forClass(LoanReportStaging.class);
         verify(calculations).calculate(eq(7L), isNull(), captor.capture(), any());
@@ -185,7 +185,7 @@ class LoanExcelImportServiceTest {
         ImportBatchRepository batches = mock(ImportBatchRepository.class);
         UserRepository users = mock(UserRepository.class);
         User user = new User();
-        user.setLenderId("IAKI7TL1UT6K");
+        user.setLenderId("TESTLENDER");
         when(users.findById(7L)).thenReturn(Optional.of(user));
 
         LoanExcelImportService service = new LoanExcelImportService(
@@ -194,7 +194,7 @@ class LoanExcelImportServiceTest {
                 new ObjectMapper());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.upload(7L, new MockMultipartFile(
-                        "file", "Investment_Report_IAKI7TL1UT6K.xlsx",
+                        "file", "Investment_Report_TESTLENDER.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         investmentReportBytes("OTHER-LENDER"))))
                 .isInstanceOf(IllegalArgumentException.class)
