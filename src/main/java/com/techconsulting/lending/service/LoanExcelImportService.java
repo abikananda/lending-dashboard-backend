@@ -167,6 +167,10 @@ public class LoanExcelImportService {
                         continue;
                     }
                     map(raw, staged);
+                    staged.setSource(batch.getOriginalFileName() != null
+                            && batch.getOriginalFileName().regionMatches(true, 0, "Investment_Report_", 0,
+                                    "Investment_Report_".length())
+                            ? "LENDENCLUB_INVESTMENT_REPORT" : "LENDENCLUB_MANUAL_LENDING_REPORT");
                     List<String> errors = validate(staged);
                     staged.setValidationStatus(errors.isEmpty() ? "VALID" : "INVALID");
                     staged.setValidationErrors(String.join("; ", errors));
@@ -249,7 +253,7 @@ public class LoanExcelImportService {
         staged.setLoanStatus(get(raw, "loanstatus", "status"));
         staged.setDpd(integer(get(raw, "dpddayspastdue", "dpd")));
         staged.setLoanType(get(raw, "repaymenttype", "loantype")); staged.setTenureType("MONTHS");
-        staged.setSource("LENDENCLUB_MANUAL_LENDING_REPORT");
+
     }
 
     private Map<String, Integer> headers(Row row) {

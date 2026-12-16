@@ -141,7 +141,7 @@ class LoanExcelImportServiceTest {
         BorrowerNameResolver borrowerNames = mock(BorrowerNameResolver.class);
         UserRepository users = mock(UserRepository.class);
         User user = new User();
-        user.setLenderId("IAKI7TL1UT6K");
+        user.setLenderId("R485VPFINN");
         when(users.findById(7L)).thenReturn(Optional.of(user));
         when(batches.findByUserIdAndReportTypeAndFileChecksum(any(), any(), any())).thenReturn(Optional.empty());
         when(batches.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -153,9 +153,9 @@ class LoanExcelImportServiceTest {
         LoanExcelImportService service = new LoanExcelImportService(
                 batches, staging, loans, calculations, borrowerNames, users, new ObjectMapper());
         ImportBatch result = service.upload(7L, new MockMultipartFile(
-                "file", "Investment_Report_IAKI7TL1UT6K.xlsx",
+                "file", "Investment_Report_R485VPFINN (1).xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                investmentReportBytes("IAKI7TL1UT6K")));
+                investmentReportBytes("R485VPFINN")));
 
         ArgumentCaptor<LoanReportStaging> captor = ArgumentCaptor.forClass(LoanReportStaging.class);
         verify(calculations).calculate(eq(7L), isNull(), captor.capture(), any());
@@ -174,6 +174,7 @@ class LoanExcelImportServiceTest {
         assertThat(row.getInvestmentDate()).isEqualTo(LocalDate.of(2026, 12, 17));
         assertThat(row.getDpd()).isZero();
         assertThat(row.getLoanType()).isEqualTo("Monthly");
+        assertThat(row.getSource()).isEqualTo("LENDENCLUB_INVESTMENT_REPORT");
         assertThat(row.getRawRowJson()).contains("totalreceived", "netreceivedsenttobank");
         assertThat(result.getStatus()).isEqualTo(ImportBatch.Status.COMPLETED);
         assertThat(result.getInsertedRows()).isOne();
