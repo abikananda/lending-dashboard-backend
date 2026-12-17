@@ -28,6 +28,8 @@ app:
   borrower-lookup-url: ${BORROWER_LOOKUP_URL:}
   borrower-lookup-api-key: ${RISK_ENGINE_API_KEY:${BACKEND_API_KEY:}}
   borrower-lookup-auth-header: ${RISK_ENGINE_AUTH_HEADER:${BACKEND_AUTH_HEADER:X-API-Key}}
+  business-calendar:
+    holidays: ${INDIA_BUSINESS_HOLIDAYS:}
   upload-notification:
     enabled: ${UPLOAD_NOTIFICATION_ENABLED:false}
     from: ${UPLOAD_NOTIFICATION_FROM:${MAIL_USERNAME:}}
@@ -45,3 +47,17 @@ email-reconciliation:
   bank-senders: ${BANK_EMAIL_SENDERS:noreply@jana.bank.in,noreply@slice.bank.in}
   credential-encryption-key: ${EMAIL_CREDENTIAL_ENCRYPTION_KEY:}
 springdoc.swagger-ui.path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    db:
+      enabled: true

@@ -5,6 +5,7 @@ import com.techconsulting.lending.domain.LoanReportStaging;
 import com.techconsulting.lending.domain.ManualLending;
 import com.techconsulting.lending.dto.InvestmentReconciliationReport;
 import com.techconsulting.lending.dto.RecoveryReport;
+import com.techconsulting.lending.dto.PortfolioTrendReport;
 import com.techconsulting.lending.repository.ImportBatchRepository;
 import com.techconsulting.lending.repository.LoanReportStagingRepository;
 import com.techconsulting.lending.repository.ManualLendingRepository;
@@ -15,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.util.*;
 
 @Service
@@ -149,6 +151,29 @@ public class LoanFinancialReportsService {
 
         return new RecoveryReport(allLoans.size(), invested, received, principal, interest,
                 outstanding, npa, probableNpa, rows);
+    }
+
+    public PortfolioTrendReport portfolioTrend(Long userId, int requestedMonths) {
+        int months = Math.max(1, Math.min(requestedMonths, 60));
+        YearMonth end = YearMonth.now(IndiaBusinessCalendar.ZONE);
+        YearMonth start = end.minusMonths(months - 1L);
+        Map<YearMonth, PortfolioTrendReport.Month> totals = new LinkedHashMap<>();
+        for (int i = 0; i < months; i++) {
+            YearMonth month = start.plusMonths(i);
+            totals.put(month, new PortfolioTrendReport.Month(month.toString(), 0, ZERO, ZERO, ZERO, ZERO));
+        }
+        for (ManualLending loan : loans.findByUserIdOrderByInvestmentDateDesc(userId)) {
+            if (loan.getInvestmentDate() == null) continue;
+            PortfolioTrendReport.Month current = totals.get(YearMonth.from(loan.getInvestmentDate()));
+            if (current == null) continue;
+            totals.put(YearMonth.from(loan.getInvestmentDate()), new PortfolioTrendReport.Month(
+                    current.month(), current.loanCount() + 1,
+                    current.investedAmount().add(money(loan.getInvestedAmount())),
+                    current.receivedAmount().add(money(loan.getAmountReceived())),
+                    current.outstandingPrincipal().add(money(loan.getOutstandingPrincipal())),
+                    current.npaOutstanding().add(money(loan.getNpaAmount()))));
+        }
+        return new PortfolioTrendReport(start.toString(), end.toString(), List.copyOf(totals.values()));
     }
 
     private static String key(String value) {

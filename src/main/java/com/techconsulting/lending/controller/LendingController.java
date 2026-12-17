@@ -2,6 +2,7 @@ package com.techconsulting.lending.controller;
 
 import com.techconsulting.lending.domain.*;
 import com.techconsulting.lending.dto.DashboardSummary;
+import com.techconsulting.lending.dto.LoanRepaymentHistory;
 import com.techconsulting.lending.repository.*;
 import com.techconsulting.lending.security.JwtFilter.AppPrincipal;
 import com.techconsulting.lending.service.*;
@@ -41,6 +42,16 @@ public class LendingController {
             @AuthenticationPrincipal AppPrincipal p,@PathVariable Long id) {
         batch(p,id); return staging.findByImportBatchIdOrderByRowNumber(id);
     }
+    @GetMapping("/loans/{loanId}/repayment-history")
+    List<LoanRepaymentHistory.Snapshot> repaymentHistory(@AuthenticationPrincipal AppPrincipal p,
+                                                          @PathVariable String loanId) {
+        return staging.findRepaymentSnapshots(p.id(), loanId).stream()
+                .map(row -> new LoanRepaymentHistory.Snapshot(row.getCreatedAt(), row.getImportBatchId(),
+                        row.getRowNumber(), row.getAmountReceived(), row.getReportedPrincipalReceived(),
+                        row.getReportedInterestReceived(), row.getProcessingStatus()))
+                .toList();
+    }
+
     @GetMapping("/loans") List<ManualLending> loanList(@AuthenticationPrincipal AppPrincipal p) {
         return loans.findByUserIdOrderByInvestmentDateDesc(p.id());
     }
