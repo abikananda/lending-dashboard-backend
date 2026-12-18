@@ -4,9 +4,10 @@ import com.techconsulting.lending.domain.PasswordResetToken;
 import com.techconsulting.lending.domain.User;
 import com.techconsulting.lending.repository.PasswordResetTokenRepository;
 import com.techconsulting.lending.repository.UserRepository;
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -24,6 +25,7 @@ import java.util.HexFormat;
 @Service
 @RequiredArgsConstructor
 public class PasswordResetService {
+    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
     private final UserRepository users;
     private final PasswordResetTokenRepository tokens;
     private final PasswordEncoder passwordEncoder;
@@ -77,8 +79,9 @@ public class PasswordResetService {
                     + "This link expires in 30 minutes and can be used once: " + link
                     + "\n\nIf you did not request this, you can ignore this email.", false);
             mailSender.send(message);
-        } catch (MessagingException ex) {
-            throw new IllegalStateException("Unable to send password reset email.", ex);
+        } catch (Exception ex) {
+            // Keep the response identical for known and unknown email addresses.
+            log.warn("Unable to deliver password reset email.", ex);
         }
     }
 
