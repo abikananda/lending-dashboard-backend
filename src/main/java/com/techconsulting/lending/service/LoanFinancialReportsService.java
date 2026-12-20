@@ -48,10 +48,25 @@ public class LoanFinancialReportsService {
         List<LoanReportStaging> sourceRows = staging.findByImportBatchIdOrderByRowNumber(batch.getId());
         List<ManualLending> ledgerRows = loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(
                 userId, batch.getId());
-        Map<String, ManualLending> ledgerByScheme = new LinkedHashMap<>();
+        // Stable LenDenClub loan ID is the primary reconciliation key. Scheme ID is
+        // only a fallback for legacy rows where BOTH source and ledger lack loan ID.
+        Map<String, List<ManualLending>> ledgerByLoanId = new LinkedHashMap<>();
+        Map<String, List<ManualLending>> ledgerByLegacyScheme = new LinkedHashMap<>();
         for (ManualLending ledger : ledgerRows) {
-            String key = key(ledger.getSchemeId());
-            if (key != null) ledgerByScheme.put(key, ledger);
+            String loanKey = key(ledger.getLoanId());
+            if (loanKey != null) {
+                ledgerByLoanId.computeIfAbsent(loanKey, ignored -> new ArrayList<>()).add(ledger);
+            } else {
+                String schemeKey = key(ledger.getSchemeId());
+                if (schemeKey != null) {
+                    ledgerByLegacyScheme.computeIfAbsent(schemeKey, ignored -> new ArrayList<>()).add(ledger);
+                }
+            }
+        }
+        Map<String, Long> sourceIdentityCounts = new HashMap<>();
+        for (LoanReportStaging source : sourceRows) {
+            String identity = identityKey(source.getLoanId(), source.getSchemeId());
+            if (identity != null) sourceIdentityCounts.merge(identity, 1L, Long::sum);
         }
 
         Set<Long> matchedLedgerIds = new HashSet<>();
@@ -63,7 +78,15 @@ public class LoanFinancialReportsService {
             BigDecimal sourceAmount = money(source.getInvestedAmount());
             BigDecimal sourceReceived = money(source.getAmountReceived());
             sourceInvested = sourceInvested.add(sourceAmount);
-            ManualLending ledger = ledgerByScheme.get(key(source.getSchemeId()));
+            String loanKey = key(source.getLoanId());
+            String schemeKey = key(source.getSchemeId());
+            String identity = identityKey(source.getLoanId(), source.getSchemeId());
+            List<ManualLending> candidates = loanKey != null
+                    ? ledgerByLoanId.getOrDefault(loanKey, List.of())
+                    : schemeKey == null ? List.of() : ledgerByLegacyScheme.getOrDefault(schemeKey, List.of());
+            boolean ambiguousIdentity = identity != null
+                    && (sourceIdentityCounts.getOrDefault(identity, 0L) > 1 || candidates.size() > 1);
+            ManualLending ledger = candidates.size() == 1 ? candidates.get(0) : null;
             String status;
             String details;
             BigDecimal ledgerAmount = ledger == null ? ZERO : money(ledger.getInvestedAmount());
@@ -73,9 +96,15 @@ public class LoanFinancialReportsService {
                 status = firstNonBlank(source.getProcessingStatus(), source.getValidationStatus(), "UNPROCESSED");
                 details = firstNonBlank(source.getValidationErrors(), "Source row was not applied to the loan ledger");
                 unprocessed++;
+            } else if (ambiguousIdentity) {
+                status = "AMBIGUOUS_IDENTITY";
+                details = loanKey != null
+                        ? "Loan ID is duplicated in the source batch or ledger; automatic reconciliation is unsafe"
+                        : "Legacy scheme ID is duplicated where loan ID is unavailable; automatic reconciliation is unsafe";
+                mismatched++;
             } else if (ledger == null) {
                 status = "MISSING_LEDGER_RECORD";
-                details = "Source row is marked processed but no ledger row references this import batch";
+                details = "Source row is marked processed but no unique ledger row references this import batch";
                 mismatched++;
             } else {
                 matchedLedgerIds.add(ledger.getId());
@@ -174,6 +203,13 @@ public class LoanFinancialReportsService {
                     current.npaOutstanding().add(money(loan.getNpaAmount()))));
         }
         return new PortfolioTrendReport(start.toString(), end.toString(), List.copyOf(totals.values()));
+    }
+
+    private static String identityKey(String loanId, String schemeId) {
+        String stableLoanId = key(loanId);
+        if (stableLoanId != null) return "LOAN:" + stableLoanId;
+        String legacySchemeId = key(schemeId);
+        return legacySchemeId == null ? null : "SCHEME:" + legacySchemeId;
     }
 
     private static String key(String value) {

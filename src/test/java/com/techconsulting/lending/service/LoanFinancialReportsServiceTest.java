@@ -47,6 +47,39 @@ class LoanFinancialReportsServiceTest {
     }
 
     @Test
+    void reconciliationFlagsDuplicateSourceLoanIdsAsAmbiguous() {
+        when(batches.findById(3L)).thenReturn(Optional.of(batch(7L, 3L)));
+        LoanReportStaging first = source(21, "SCHEME-1", "LOAN-1", "500", "0", "PROCESSED");
+        LoanReportStaging second = source(22, "SCHEME-2", "LOAN-1", "600", "0", "PROCESSED");
+        when(staging.findByImportBatchIdOrderByRowNumber(3L)).thenReturn(List.of(first, second));
+        when(loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(7L, 3L))
+                .thenReturn(List.of(ledger(9L, "SCHEME-1", "LOAN-1", "500", "0")));
+
+        var report = service.investmentReconciliation(7L, 3L);
+
+        assertThat(report.mismatchedRows()).isEqualTo(2);
+        assertThat(report.rows()).extracting(InvestmentReconciliationReport.Row::status)
+                .containsExactly("AMBIGUOUS_IDENTITY", "AMBIGUOUS_IDENTITY", "LEDGER_ONLY");
+    }
+
+    @Test
+    void reconciliationFlagsDuplicateLedgerLoanIdsAsAmbiguous() {
+        when(batches.findById(3L)).thenReturn(Optional.of(batch(7L, 3L)));
+        LoanReportStaging source = source(21, "SCHEME-1", "LOAN-1", "500", "0", "PROCESSED");
+        when(staging.findByImportBatchIdOrderByRowNumber(3L)).thenReturn(List.of(source));
+        when(loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(7L, 3L))
+                .thenReturn(List.of(
+                        ledger(9L, "SCHEME-1", "LOAN-1", "500", "0"),
+                        ledger(10L, "SCHEME-2", "LOAN-1", "500", "0")));
+
+        var report = service.investmentReconciliation(7L, 3L);
+
+        assertThat(report.mismatchedRows()).isEqualTo(1);
+        assertThat(report.rows()).extracting(InvestmentReconciliationReport.Row::status)
+                .containsExactly("AMBIGUOUS_IDENTITY", "LEDGER_ONLY", "LEDGER_ONLY");
+    }
+
+    @Test
     void rejectsImportBatchOwnedByAnotherUser() {
         when(batches.findById(3L)).thenReturn(Optional.of(batch(8L, 3L)));
         assertThatThrownBy(() -> service.investmentReconciliation(7L, 3L))
