@@ -47,13 +47,13 @@ class LoanFinancialReportsServiceTest {
     }
 
     @Test
-    void reconciliationFlagsDuplicateSourceSchemeIdsAsAmbiguous() {
+    void reconciliationFlagsDuplicateSourceLoanIdsAsAmbiguous() {
         when(batches.findById(3L)).thenReturn(Optional.of(batch(7L, 3L)));
-        LoanReportStaging first = source(21, "DUP-SCHEME", "LOAN-1", "500", "0", "PROCESSED");
-        LoanReportStaging second = source(22, "DUP-SCHEME", "LOAN-2", "600", "0", "PROCESSED");
+        LoanReportStaging first = source(21, "SCHEME-1", "LOAN-1", "500", "0", "PROCESSED");
+        LoanReportStaging second = source(22, "SCHEME-2", "LOAN-1", "600", "0", "PROCESSED");
         when(staging.findByImportBatchIdOrderByRowNumber(3L)).thenReturn(List.of(first, second));
         when(loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(7L, 3L))
-                .thenReturn(List.of(ledger(9L, "DUP-SCHEME", "LOAN-1", "500", "0")));
+                .thenReturn(List.of(ledger(9L, "SCHEME-1", "LOAN-1", "500", "0")));
 
         var report = service.investmentReconciliation(7L, 3L);
 
@@ -63,14 +63,14 @@ class LoanFinancialReportsServiceTest {
     }
 
     @Test
-    void reconciliationFlagsDuplicateLedgerSchemeIdsAsAmbiguous() {
+    void reconciliationFlagsDuplicateLedgerLoanIdsAsAmbiguous() {
         when(batches.findById(3L)).thenReturn(Optional.of(batch(7L, 3L)));
-        LoanReportStaging source = source(21, "DUP-SCHEME", "LOAN-1", "500", "0", "PROCESSED");
+        LoanReportStaging source = source(21, "SCHEME-1", "LOAN-1", "500", "0", "PROCESSED");
         when(staging.findByImportBatchIdOrderByRowNumber(3L)).thenReturn(List.of(source));
         when(loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(7L, 3L))
                 .thenReturn(List.of(
-                        ledger(9L, "DUP-SCHEME", "LOAN-1", "500", "0"),
-                        ledger(10L, "DUP-SCHEME", "LOAN-1", "500", "0")));
+                        ledger(9L, "SCHEME-1", "LOAN-1", "500", "0"),
+                        ledger(10L, "SCHEME-2", "LOAN-1", "500", "0")));
 
         var report = service.investmentReconciliation(7L, 3L);
 
