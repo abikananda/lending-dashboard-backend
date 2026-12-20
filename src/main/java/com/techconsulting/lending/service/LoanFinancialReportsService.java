@@ -48,10 +48,17 @@ public class LoanFinancialReportsService {
         List<LoanReportStaging> sourceRows = staging.findByImportBatchIdOrderByRowNumber(batch.getId());
         List<ManualLending> ledgerRows = loans.findByUserIdAndSourceImportBatchIdOrderByInvestmentDateDesc(
                 userId, batch.getId());
-        Map<String, ManualLending> ledgerByScheme = new LinkedHashMap<>();
+        Map<String, List<ManualLending>> ledgerByScheme = new LinkedHashMap<>();
         for (ManualLending ledger : ledgerRows) {
-            String key = key(ledger.getSchemeId());
-            if (key != null) ledgerByScheme.put(key, ledger);
+            String schemeKey = key(ledger.getSchemeId());
+            if (schemeKey != null) {
+                ledgerByScheme.computeIfAbsent(schemeKey, ignored -> new ArrayList<>()).add(ledger);
+            }
+        }
+        Map<String, Long> sourceSchemeCounts = new HashMap<>();
+        for (LoanReportStaging source : sourceRows) {
+            String schemeKey = key(source.getSchemeId());
+            if (schemeKey != null) sourceSchemeCounts.merge(schemeKey, 1L, Long::sum);
         }
 
         Set<Long> matchedLedgerIds = new HashSet<>();
@@ -63,7 +70,12 @@ public class LoanFinancialReportsService {
             BigDecimal sourceAmount = money(source.getInvestedAmount());
             BigDecimal sourceReceived = money(source.getAmountReceived());
             sourceInvested = sourceInvested.add(sourceAmount);
-            ManualLending ledger = ledgerByScheme.get(key(source.getSchemeId()));
+            String schemeKey = key(source.getSchemeId());
+            List<ManualLending> candidates = schemeKey == null ? List.of()
+                    : ledgerByScheme.getOrDefault(schemeKey, List.of());
+            boolean ambiguousIdentity = schemeKey != null
+                    && (sourceSchemeCounts.getOrDefault(schemeKey, 0L) > 1 || candidates.size() > 1);
+            ManualLending ledger = candidates.size() == 1 ? candidates.get(0) : null;
             String status;
             String details;
             BigDecimal ledgerAmount = ledger == null ? ZERO : money(ledger.getInvestedAmount());
@@ -73,9 +85,13 @@ public class LoanFinancialReportsService {
                 status = firstNonBlank(source.getProcessingStatus(), source.getValidationStatus(), "UNPROCESSED");
                 details = firstNonBlank(source.getValidationErrors(), "Source row was not applied to the loan ledger");
                 unprocessed++;
+            } else if (ambiguousIdentity) {
+                status = "AMBIGUOUS_IDENTITY";
+                details = "Scheme ID is duplicated in the source batch or ledger; automatic reconciliation is unsafe";
+                mismatched++;
             } else if (ledger == null) {
                 status = "MISSING_LEDGER_RECORD";
-                details = "Source row is marked processed but no ledger row references this import batch";
+                details = "Source row is marked processed but no unique ledger row references this import batch";
                 mismatched++;
             } else {
                 matchedLedgerIds.add(ledger.getId());
